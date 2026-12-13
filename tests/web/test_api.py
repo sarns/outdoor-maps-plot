@@ -231,6 +231,24 @@ def test_upload_accepts_fit_and_returns_route_summary(
     assert [path.name for path in stored] == ["001.fit"]
 
 
+def test_upload_lists_routes_chronologically(client: TestClient, timed_fit_bytes: bytes) -> None:
+    later_gpx = b"""<gpx><trk><name>Later stage</name><trkseg>
+<trkpt lat="47" lon="10"><time>2024-07-03T06:00:00Z</time></trkpt>
+<trkpt lat="47.1" lon="10"/></trkseg></trk></gpx>"""
+    response = client.post(
+        "/api/uploads",
+        files=[
+            ("files", ("a-later.gpx", later_gpx, "application/gpx+xml")),
+            ("files", ("b-earlier.fit", timed_fit_bytes, "application/vnd.ant.fit")),
+        ],
+    )
+
+    assert response.status_code == 201, response.text
+    routes = response.json()["routes"]
+    assert [route["name"] for route in routes] == ["b-earlier", "Later stage"]
+    assert routes[0]["started_at"].startswith("2021-09-08T01:46:40")
+
+
 def test_upload_limits_and_safe_validation_errors(
     settings: WebSettings, renderer: FakeRenderer, fit_bytes: bytes
 ) -> None:

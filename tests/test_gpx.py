@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from outdoor_maps_plot.gpx import (
     collect_routes,
     parse_fit,
     parse_gpx,
+    sort_chronologically,
 )
 
 
@@ -131,3 +133,63 @@ def test_collect_routes_discovers_gpx_and_fit_case_insensitively(
     routes = collect_routes(tmp_path, order="input")
 
     assert [route.name for route in routes] == ["activity", "route"]
+
+
+def _timed_gpx(path: Path, name: str, timestamp: str | None) -> None:
+    time = f"<time>{timestamp}</time>" if timestamp else ""
+    path.write_text(
+        f"""<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>{name}</name><trkseg>
+<trkpt lat="47" lon="10">{time}</trkpt><trkpt lat="47.1" lon="10"/>
+</trkseg></trk></gpx>""",
+        encoding="utf-8",
+    )
+
+
+def test_gpx_start_time_comes_from_first_timed_point(tmp_path: Path) -> None:
+    gpx = tmp_path / "stage.gpx"
+    _timed_gpx(gpx, "Stage", "2024-07-03T06:15:00+02:00")
+
+    (route,) = parse_gpx(gpx)
+
+    assert route.started_at == datetime(2024, 7, 3, 4, 15, tzinfo=UTC)
+
+
+def test_gpx_start_time_falls_back_to_metadata(tmp_path: Path) -> None:
+    gpx = tmp_path / "planned.gpx"
+    gpx.write_text(
+        """<gpx><metadata><time>2023-05-01T08:00:00Z</time></metadata>
+<rte><rtept lat="47" lon="10"/><rtept lat="48" lon="10"/></rte></gpx>""",
+        encoding="utf-8",
+    )
+
+    (route,) = parse_gpx(gpx)
+
+    assert route.started_at == datetime(2023, 5, 1, 8, tzinfo=UTC)
+
+
+def test_fit_start_time_comes_from_first_record(tmp_path: Path, timed_fit_bytes: bytes) -> None:
+    fit = tmp_path / "timed.fit"
+    fit.write_bytes(timed_fit_bytes)
+
+    (route,) = parse_fit(fit)
+
+    assert route.started_at == datetime(2021, 9, 8, 1, 46, 40, tzinfo=UTC)
+
+
+def test_collect_routes_lists_routes_chronologically(tmp_path: Path) -> None:
+    _timed_gpx(tmp_path / "a-third.gpx", "Third", "2024-07-05T07:00:00Z")
+    _timed_gpx(tmp_path / "b-first.gpx", "First", "2024-07-03T07:00:00Z")
+    _timed_gpx(tmp_path / "c-undated.gpx", "Undated", None)
+    _timed_gpx(tmp_path / "d-second.gpx", "Second", "2024-07-04T07:00:00Z")
+
+    routes = collect_routes(tmp_path, order="input")
+
+    assert [route.name for route in routes] == ["First", "Second", "Third", "Undated"]
+
+
+def test_sort_chronologically_keeps_undated_routes_stable(tmp_path: Path) -> None:
+    _timed_gpx(tmp_path / "x.gpx", "X", None)
+    _timed_gpx(tmp_path / "y.gpx", "Y", None)
+    routes = parse_gpx(tmp_path / "x.gpx") + parse_gpx(tmp_path / "y.gpx")
+
+    assert [route.name for route in sort_chronologically(routes)] == ["X", "Y"]

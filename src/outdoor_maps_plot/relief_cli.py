@@ -120,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--route-order",
         choices=("auto", "input"),
         default="auto",
-        help="auto joins nearest endpoints; input preserves file/track order",
+        help="auto joins nearest endpoints; input keeps chronological track order",
     )
     parser.add_argument(
         "--cache",

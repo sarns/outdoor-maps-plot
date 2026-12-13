@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import defusedxml.ElementTree as ET
@@ -59,6 +60,7 @@ class Route:
     segments: list[list[Point]]
     distance_km: float
     ascent_m: float
+    started_at: datetime | None = None
 
     @property
     def points(self) -> list[Point]:
@@ -147,13 +149,46 @@ def _statistics(segments: list[list[TrackPoint]]) -> tuple[float, float]:
     return distance_km, ascent_m
 
 
-def _build_route(name: str, segments: list[list[TrackPoint]]) -> Route | None:
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _parse_timestamp(text: str) -> datetime | None:
+    if not text:
+        return None
+    try:
+        return _as_utc(datetime.fromisoformat(text))
+    except ValueError:
+        return None
+
+
+def _first_point_time(container: ET.Element, point_tag: str) -> datetime | None:
+    for point in container.iter():
+        if _local_name(point.tag) != point_tag:
+            continue
+        timestamp = _parse_timestamp(_text(point, "time"))
+        if timestamp is not None:
+            return timestamp
+    return None
+
+
+def _build_route(
+    name: str,
+    segments: list[list[TrackPoint]],
+    started_at: datetime | None = None,
+) -> Route | None:
     usable = [segment for segment in segments if len(segment) >= 2]
     if not usable:
         return None
     distance_km, ascent_m = _statistics(usable)
     coordinates = [[(lat, lon) for lat, lon, _ in segment] for segment in usable]
-    return Route(name=name, segments=coordinates, distance_km=distance_km, ascent_m=ascent_m)
+    return Route(
+        name=name,
+        segments=coordinates,
+        distance_km=distance_km,
+        ascent_m=ascent_m,
+        started_at=started_at,
+    )
 
 
 def parse_gpx(
@@ -177,6 +212,8 @@ def parse_gpx(
     if _local_name(root.tag) != "gpx":
         raise GpxError(f"{path.name}: root element must be GPX")
 
+    metadata = _direct_child(root, "metadata")
+    file_time = _parse_timestamp(_text(metadata, "time")) if metadata is not None else None
     routes: list[Route] = []
     parsed_points = [0]
     for element in root:
@@ -194,6 +231,7 @@ def parse_gpx(
                 for child in element
                 if _local_name(child.tag) == "trkseg"
             ]
+            started_at = _first_point_time(element, "trkpt")
         elif kind == "rte":
             raw_segments = [
                 _read_points(
@@ -205,11 +243,16 @@ def parse_gpx(
                     point_budget=point_budget,
                 )
             ]
+            started_at = _first_point_time(element, "rtept")
         else:
             continue
         base_name = default_name or path.stem
         fallback = base_name if not routes else f"{base_name} {len(routes) + 1}"
-        route = _build_route(_text(element, "name") or fallback, raw_segments)
+        route = _build_route(
+            _text(element, "name") or fallback,
+            raw_segments,
+            started_at or file_time,
+        )
         if route is not None:
             routes.append(route)
     if not routes:
@@ -234,6 +277,8 @@ def parse_fit(
 
     points: list[TrackPoint] = []
     route_name = default_name or path.stem
+    first_record_time: datetime | None = None
+    fallback_time: datetime | None = None
     try:
         with fitdecode.FitReader(
             path,
@@ -247,6 +292,13 @@ def parse_fit(
                     name = _fit_value(frame, "name")
                     if isinstance(name, str) and name.strip():
                         route_name = name.strip()
+                    continue
+                if frame.name in {"file_id", "session", "activity"} and fallback_time is None:
+                    for field_name in ("time_created", "start_time", "timestamp"):
+                        value = _fit_value(frame, field_name)
+                        if isinstance(value, datetime):
+                            fallback_time = _as_utc(value)
+                            break
                     continue
                 if frame.name != "record":
                     continue
@@ -278,12 +330,16 @@ def parse_fit(
                 if point_budget is not None:
                     point_budget.consume(path, "FIT")
                 points.append((latitude, longitude, elevation))
+                if first_record_time is None:
+                    timestamp = _fit_value(frame, "timestamp")
+                    if isinstance(timestamp, datetime):
+                        first_record_time = _as_utc(timestamp)
     except GpxError:
         raise
     except (OSError, fitdecode.FitError) as exc:
         raise GpxError(f"Could not parse {path.name} as a valid FIT file") from exc
 
-    route = _build_route(route_name, [points])
+    route = _build_route(route_name, [points], first_record_time or fallback_time)
     if route is None:
         raise GpxError(f"{path.name}: no usable positioned FIT records found")
     return [route]
@@ -318,6 +374,15 @@ def parse_route_file(
 def _endpoint_distance(first: Point, second: Point) -> float:
     mean_latitude = math.radians((first[0] + second[0]) / 2)
     return math.hypot(first[0] - second[0], (first[1] - second[1]) * math.cos(mean_latitude))
+
+
+def sort_chronologically(routes: list[Route]) -> list[Route]:
+    """Order routes by recorded start time; undated routes follow in their given order."""
+    earliest = datetime.min.replace(tzinfo=UTC)
+    return sorted(
+        routes,
+        key=lambda route: (route.started_at is None, route.started_at or earliest),
+    )
 
 
 def order_routes(routes: list[Route], mode: str) -> list[Route]:
@@ -374,4 +439,4 @@ def collect_routes(
     ]
     if not routes:
         raise GpxError(f"No usable GPX or FIT tracks found under {folder}")
-    return order_routes(routes, order)
+    return order_routes(sort_chronologically(routes), order)

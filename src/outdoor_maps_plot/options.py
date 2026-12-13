@@ -213,11 +213,11 @@ class PosterConfig(BaseModel):
     )
     route_order: RouteOrder = Field(
         default="auto",
-        description="Automatic endpoint ordering or input order.",
+        description="Automatic endpoint ordering or chronological order.",
         json_schema_extra=_ui(
             "Route order",
             "route",
-            "Join nearby stage endpoints automatically or preserve upload order.",
+            "Join nearby stage endpoints automatically or keep the recorded chronological order.",
             choices=("auto", "input"),
         ),
     )

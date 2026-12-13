@@ -10,7 +10,7 @@ from typing import Annotated, cast
 from fastapi import APIRouter, File, Request, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 
-from outdoor_maps_plot.gpx import SUPPORTED_ROUTE_EXTENSIONS, PointBudget
+from outdoor_maps_plot.gpx import SUPPORTED_ROUTE_EXTENSIONS, PointBudget, sort_chronologically
 from outdoor_maps_plot.options import NAMED_PAPER_SIZES, PosterConfig
 from outdoor_maps_plot.relief_options import ReliefConfig
 from outdoor_maps_plot.styles import PROVIDERS, STYLES
@@ -46,6 +46,7 @@ def upload_response(record: UploadRecord) -> UploadResponse:
             point_count=len(route.points),
             distance_km=round(route.distance_km, 3),
             ascent_m=round(route.ascent_m, 1),
+            started_at=route.started_at,
         )
         for route in record.routes
     ]
@@ -177,6 +178,7 @@ def create_upload(
             )
             stored.append(item)
             routes.extend(parsed)
+        routes = sort_chronologically(routes)
         return upload_response(storage.register(upload_id, workspace, stored, routes))
     except Exception:
         # A partially accepted upload must never leave an accessible workspace.

@@ -437,7 +437,9 @@
       const name = document.createElement("strong");
       name.textContent = route.name || "Unnamed route";
       const stats = document.createElement("small");
-      stats.textContent = `${formatNumber(route.distance_km)} km · ${formatNumber(route.ascent_m, 0)} m ascent · ${formatNumber(route.point_count, 0)} points`;
+      const started = route.started_at ? new Date(route.started_at) : null;
+      const date = started && !Number.isNaN(started.valueOf()) ? `${started.toLocaleDateString()} · ` : "";
+      stats.textContent = `${date}${formatNumber(route.distance_km)} km · ${formatNumber(route.ascent_m, 0)} m ascent · ${formatNumber(route.point_count, 0)} points`;
       item.append(name, stats);
       list.append(item);
     });

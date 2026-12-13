@@ -32,8 +32,12 @@ def _fit_crc(data: bytes) -> int:
     return crc
 
 
-def make_fit(points: list[tuple[float, float, float]]) -> bytes:
-    """Build a minimal CRC-valid FIT activity containing record messages."""
+def make_fit(points: list[tuple[float, float, float]], start_timestamp: int | None = None) -> bytes:
+    """Build a minimal CRC-valid FIT activity containing record messages.
+
+    ``start_timestamp`` is in seconds since the FIT epoch (1989-12-31 UTC); when
+    given, each record carries a timestamp one second after the previous one.
+    """
     definition = bytes(
         (
             0x40,  # definition message, local message 0
@@ -41,9 +45,10 @@ def make_fit(points: list[tuple[float, float, float]]) -> bytes:
             0,  # little endian
         )
     ) + struct.pack("<H", 20)  # global message 20 is a record
+    timed = start_timestamp is not None
     definition += bytes(
         (
-            3,  # field count
+            4 if timed else 3,  # field count
             0,
             4,
             0x85,  # position_lat: sint32
@@ -55,6 +60,8 @@ def make_fit(points: list[tuple[float, float, float]]) -> bytes:
             0x84,  # altitude: uint16, scale 5, offset 500
         )
     )
+    if timed:
+        definition += bytes((253, 4, 0x86))  # timestamp: uint32
     records = b"".join(
         bytes((0,))
         + struct.pack(
@@ -63,7 +70,8 @@ def make_fit(points: list[tuple[float, float, float]]) -> bytes:
             round(longitude * 2**31 / 180),
             round((elevation + 500) * 5),
         )
-        for latitude, longitude, elevation in points
+        + (struct.pack("<I", start_timestamp + index) if timed else b"")
+        for index, (latitude, longitude, elevation) in enumerate(points)
     )
     data = definition + records
     header = bytes((12, 0x20)) + struct.pack("<H", 2100)
@@ -81,3 +89,9 @@ def fit_bytes() -> bytes:
             (47.02, 10.0, 525.0),
         ]
     )
+
+
+@pytest.fixture
+def timed_fit_bytes() -> bytes:
+    # 1_000_000_000 s after the FIT epoch is 2021-09-08T01:46:40Z.
+    return make_fit([(47.0, 10.0, 500.0), (47.01, 10.0, 510.0)], start_timestamp=1_000_000_000)

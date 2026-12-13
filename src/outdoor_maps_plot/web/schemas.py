@@ -36,6 +36,7 @@ class RouteSummary(BaseModel):
     point_count: int
     distance_km: float
     ascent_m: float
+    started_at: datetime | None = None
 
 
 class UploadTotals(BaseModel):
