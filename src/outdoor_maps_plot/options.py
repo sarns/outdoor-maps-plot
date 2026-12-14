@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -313,3 +314,34 @@ class PosterConfig(BaseModel):
         if self.route_color_mode == "palette":
             return STYLES[self.style_name].route_palette
         return (self.effective_route_color,)
+
+
+@dataclass(frozen=True)
+class Preset:
+    """A named bundle of configuration values offered as one choice in the UI."""
+
+    label: str
+    help: str
+    values: dict[str, float | int] = field(default_factory=dict)
+
+
+# Zoom is a minimum detail level: the renderer raises it automatically while the
+# tile budget allows. The presets therefore vary the budget and output width and
+# keep the minimum zoom low enough for long multi-day routes.
+POSTER_DETAIL_PRESETS: dict[str, Preset] = {
+    "draft": Preset(
+        "Draft",
+        "Fast, lighter files. Good for trying styles.",
+        {"zoom": 9, "basemap_width": 1600, "max_tiles": 60},
+    ),
+    "standard": Preset(
+        "Standard",
+        "Balanced detail for A4 and A3 prints.",
+        {"zoom": 10, "basemap_width": 2400, "max_tiles": 200},
+    ),
+    "high": Preset(
+        "High",
+        "More map tiles and a wider basemap for A2 and larger. Slower.",
+        {"zoom": 10, "basemap_width": 4000, "max_tiles": 400},
+    ),
+}

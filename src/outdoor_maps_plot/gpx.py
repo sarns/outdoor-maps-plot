@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -61,6 +61,7 @@ class Route:
     distance_km: float
     ascent_m: float
     started_at: datetime | None = None
+    source_index: int | None = None
 
     @property
     def points(self) -> list[Point]:
@@ -383,6 +384,29 @@ def sort_chronologically(routes: list[Route]) -> list[Route]:
         routes,
         key=lambda route: (route.started_at is None, route.started_at or earliest),
     )
+
+
+def copy_route(route: Route) -> Route:
+    """Return an independent copy whose segments can be reversed safely."""
+    return replace(route, segments=[list(segment) for segment in route.segments])
+
+
+def arrange_routes(
+    routes: list[Route],
+    mode: str,
+    sequence: list[int] | None = None,
+) -> list[Route]:
+    """Order copies of ``routes`` without mutating the caller's list or routes.
+
+    An explicit ``sequence`` of indices is a manual itinerary and takes
+    precedence over ``mode``; otherwise ``mode`` is applied as by
+    :func:`order_routes`.
+    """
+    if sequence is not None:
+        if sorted(sequence) != list(range(len(routes))):
+            raise ValueError("route sequence must list every route exactly once")
+        return [copy_route(routes[index]) for index in sequence]
+    return order_routes([copy_route(route) for route in routes], mode)
 
 
 def order_routes(routes: list[Route], mode: str) -> list[Route]:

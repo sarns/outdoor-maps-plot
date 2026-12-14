@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from outdoor_maps_plot.options import Preset
+
 HEX_COLOR_PATTERN = re.compile(r"#[0-9A-Fa-f]{6}")
 
 
@@ -56,3 +58,37 @@ class ReliefConfig(BaseModel):
         """Return the four materials in terrain-low, terrain-high, water, track order."""
 
         return self.low_color, self.high_color, self.water_color, self.track_color
+
+
+RELIEF_PRESETS: dict[str, Preset] = {
+    "desk": Preset(
+        "Desk piece",
+        "Balanced height, quick to slice.",
+        {
+            "relief_height_mm": 18.0,
+            "track_height_mm": 0.8,
+            "track_width_mm": 1.6,
+            "mesh_pitch_mm": 0.8,
+        },
+    ),
+    "dramatic": Preset(
+        "Dramatic",
+        "Taller terrain that suits gentle landscapes.",
+        {
+            "relief_height_mm": 30.0,
+            "track_height_mm": 1.0,
+            "track_width_mm": 1.8,
+            "mesh_pitch_mm": 0.8,
+        },
+    ),
+    "fine": Preset(
+        "Fine detail",
+        "Denser mesh and a slimmer track. Slower to generate.",
+        {
+            "relief_height_mm": 18.0,
+            "track_height_mm": 0.6,
+            "track_width_mm": 1.2,
+            "mesh_pitch_mm": 0.6,
+        },
+    ),
+}

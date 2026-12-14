@@ -37,6 +37,11 @@ class RouteSummary(BaseModel):
     distance_km: float
     ascent_m: float
     started_at: datetime | None = None
+    source_index: int = Field(description="Zero-based index of the uploaded file.")
+    outline: list[tuple[float, float]] = Field(
+        default_factory=list,
+        description="A few hundred latitude/longitude points for drawing a route sketch.",
+    )
 
 
 class UploadTotals(BaseModel):
@@ -61,6 +66,11 @@ class RenderRequest(BaseModel):
     mode: RenderMode = "final"
     product_kind: ProductKind = "poster"
     config: PosterConfig | ReliefConfig = Field(default_factory=PosterConfig)
+    route_sequence: list[int] | None = Field(
+        default=None,
+        max_length=1000,
+        description="Optional manual stage order as indices into the upload's routes.",
+    )
 
     @model_validator(mode="before")
     @classmethod

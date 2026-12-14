@@ -30,7 +30,7 @@
     root.dataset.theme = theme;
     root.style.colorScheme = theme;
     const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.content = theme === "dark" ? "#0c2420" : "#18372f";
+    if (themeColor) themeColor.content = theme === "dark" ? "#151f1c" : "#ffffff";
     updateToggle(theme);
   }
 

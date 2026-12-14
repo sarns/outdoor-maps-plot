@@ -1,0 +1,56 @@
+<section id="dropzone" class="dropzone" aria-labelledby="dropzone-title">
+  <button id="dropzone-button" class="dropzone__card" type="button" aria-describedby="dropzone-limits">
+    <span class="dropzone__icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v5h16v-5"></path></svg>
+    </span>
+    <span id="dropzone-title" class="dropzone__title">Drop your GPX or FIT files</span>
+    <span class="dropzone__text">Drop them anywhere on this page. Each track becomes a stage, and the preview appears as soon as the files are read.</span>
+    <span class="button button--primary button--large dropzone__browse">Browse files</span>
+    <span id="dropzone-limits" class="dropzone__limits">Up to <span data-limit="max-files">15</span> files · <span data-limit="max-file-size">25 MB</span> each · files expire automatically</span>
+  </button>
+  <div id="dropzone-alert" class="alert alert--error" role="alert" hidden></div>
+  <div id="dropzone-status" class="upload-status" role="status" aria-live="polite"></div>
+
+  <section class="examples" aria-labelledby="examples-title">
+    <h2 id="examples-title" class="section-title section-title--center">What you can make</h2>
+    <div class="examples__row">
+      <figure class="examples__item examples__item--landscape">
+        <img src="/static/examples/arlberg-landscape.jpg?v={{ static_version }}" alt="Bodensee to Arlberg poster in the Classic Topographic style" width="720" height="509" loading="lazy">
+        <figcaption>Classic Topographic</figcaption>
+      </figure>
+      <figure class="examples__item examples__item--portrait">
+        <img src="/static/examples/alps-portrait.jpg?v={{ static_version }}" alt="Across the Alps poster in the Muted Alpine style" width="509" height="720" loading="lazy">
+        <figcaption>Muted Alpine</figcaption>
+      </figure>
+      <figure class="examples__item examples__item--portrait">
+        <img src="/static/examples/south-tyrol-portrait.jpg?v={{ static_version }}" alt="South Tyrol poster in the Dark Topographic style" width="509" height="720" loading="lazy">
+        <figcaption>Dark Topographic</figcaption>
+      </figure>
+      <figure class="examples__item examples__item--landscape">
+        <img src="/static/examples/garda-landscape.jpg?v={{ static_version }}" alt="Lake Garda poster in the Vintage Expedition style" width="720" height="509" loading="lazy">
+        <figcaption>Vintage Expedition</figcaption>
+      </figure>
+    </div>
+  </section>
+  <p class="dropzone__privacy">Your files stay private and are deleted automatically. Map and elevation providers only receive the area around your route.</p>
+</section>
+
+<section id="preview" class="preview" aria-label="Preview" hidden>
+  <div class="preview__canvas">
+    <figure id="preview-frame" class="preview__frame">
+      <svg id="route-sketch" class="route-sketch" role="img" aria-label="Route outline while the preview renders"></svg>
+      <img id="preview-image" alt="" hidden>
+      <figcaption class="sr-only" id="preview-caption">Map preview</figcaption>
+      <span id="preview-badge" class="preview-badge" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2"></path></svg>
+        <span id="preview-badge-text">Updating preview…</span>
+      </span>
+    </figure>
+  </div>
+  <div id="preview-alert" class="alert alert--error preview__alert" role="alert" hidden></div>
+  <footer class="stage__status">
+    <span class="status" role="status" aria-live="polite"><span id="status-dot" class="status__dot" aria-hidden="true"></span><span id="status-text">Preview up to date</span></span>
+    <span id="status-summary"></span>
+    <span>Settings saved in this browser</span>
+  </footer>
+</section>

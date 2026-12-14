@@ -1,0 +1,60 @@
+<section class="tabpanel" role="tabpanel" id="tabpanel-route" aria-labelledby="tab-route" data-tab-panel="route">
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">Stages</h2>
+      <button id="add-files" class="button button--outline button--small" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        Add files
+      </button>
+    </div>
+    <div id="upload-alert" class="alert alert--error" role="alert" hidden></div>
+    <p id="stages-empty" class="help">No routes yet. Add GPX or FIT files to begin.</p>
+    <ol id="stage-list" class="stage-list" aria-label="Stages in poster order"></ol>
+    <button id="drop-more" class="drop-more" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V5m0 0L8 9m4-4 4 4M5 15v4h14v-4"></path></svg>
+      Drop more GPX or FIT files to add stages
+    </button>
+    <div id="upload-status" class="upload-status" role="status" aria-live="polite"></div>
+    <dl id="route-totals" class="totals" hidden>
+      <div><dt>Stages</dt><dd id="total-stages">—</dd></div>
+      <div><dt>Distance</dt><dd><span id="total-distance">—</span> <small>km</small></dd></div>
+      <div><dt>Ascent</dt><dd><span id="total-ascent">—</span> <small>m</small></dd></div>
+    </dl>
+    <p id="expiry-note" class="help"></p>
+  </div>
+
+  <fieldset class="section" data-products="poster">
+    <legend class="section-title">Stage order</legend>
+    <div class="segmented">
+      <label><input type="radio" name="ui_route_order" value="auto" form="poster-form" checked><span>Auto-connect</span></label>
+      <label><input type="radio" name="ui_route_order" value="date" form="poster-form"><span>By date</span></label>
+      <label><input type="radio" name="ui_route_order" value="manual" form="poster-form"><span>Manual</span></label>
+    </div>
+    <p id="route-order-help" class="help">Joins stages at their nearest endpoints.</p>
+  </fieldset>
+
+  <fieldset class="section" data-products="poster">
+    <legend class="section-title">Track color</legend>
+    <div class="segmented">
+      <label><input type="radio" name="ui_track_color" value="style" form="poster-form" checked><span>Style color</span></label>
+      <label><input type="radio" name="ui_track_color" value="custom" form="poster-form"><span>Custom</span></label>
+      <label><input type="radio" name="ui_track_color" value="palette" form="poster-form"><span>Per stage</span></label>
+    </div>
+    <div class="color-row">
+      <div id="track-swatches" class="swatches" aria-hidden="true"></div>
+      <label class="color-pick" id="custom-color-field" hidden>
+        <input id="custom-route-color" name="ui_route_color" type="color" value="#E4431B" form="poster-form">
+        <span>Choose color</span>
+      </label>
+      <span id="track-color-help" class="help">From the selected style</span>
+    </div>
+  </fieldset>
+
+  <div class="section" data-products="poster">
+    <div class="range-heading">
+      <label class="section-title" for="route-width">Track width</label>
+      <output id="route-width-output" for="route-width">3.5 pt</output>
+    </div>
+    <input id="route-width" name="route_width" type="range" min="0.5" max="20" step="0.5" value="3.5" form="poster-form">
+  </div>
+</section>

@@ -1,0 +1,65 @@
+<section id="export-panel" class="export-panel" aria-labelledby="export-title" hidden>
+  <div class="export-panel__head">
+    <h2 id="export-title">Export poster</h2>
+    <button id="export-close" class="icon-button icon-button--quiet" type="button" aria-label="Close export">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+    </button>
+  </div>
+
+  <div data-products="poster" class="export-panel__options">
+    <fieldset>
+      <legend class="sr-only">File format</legend>
+      <div class="segmented">
+        <label><input type="radio" name="output_format" value="pdf" form="poster-form" checked><span>PDF</span></label>
+        <label><input type="radio" name="output_format" value="png" form="poster-form"><span>PNG</span></label>
+        <label><input type="radio" name="output_format" value="jpeg" form="poster-form"><span>JPEG</span></label>
+      </div>
+    </fieldset>
+    <fieldset id="dpi-field" hidden>
+      <legend class="field-label">Resolution</legend>
+      <div class="segmented">
+        <label><input type="radio" name="dpi" value="150" form="poster-form"><span>150 dpi</span></label>
+        <label><input type="radio" name="dpi" value="300" form="poster-form" checked><span>300 dpi</span></label>
+        <label><input type="radio" name="dpi" value="600" form="poster-form"><span>600 dpi</span></label>
+      </div>
+    </fieldset>
+    <div id="jpeg-quality-field" class="field" hidden>
+      <div class="range-heading">
+        <label for="jpeg-quality">JPEG quality</label>
+        <output id="jpeg-quality-output" for="jpeg-quality">92</output>
+      </div>
+      <input id="jpeg-quality" name="jpeg_quality" type="range" min="1" max="100" step="1" value="92" form="poster-form">
+    </div>
+  </div>
+
+  <dl id="export-summary" class="export-summary"></dl>
+
+  <div id="export-alert" class="alert alert--error" role="alert" hidden></div>
+
+  <button id="export-start" class="button button--primary button--block button--large" type="button">Generate PDF</button>
+
+  <div id="export-progress" class="export-progress" hidden>
+    <div class="export-progress__head">
+      <strong id="export-phase">Starting</strong>
+      <span id="export-percent">0%</span>
+    </div>
+    <div class="progress" role="progressbar" aria-labelledby="export-phase" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <span id="export-bar"></span>
+    </div>
+    <div id="export-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    <button id="export-cancel" class="text-button text-button--danger" type="button">Cancel</button>
+  </div>
+
+  <div id="export-result" class="export-result" tabindex="-1" hidden>
+    <p class="export-result__ok">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+      <span><strong id="export-filename">poster.pdf</strong> <span id="export-size"></span></span>
+    </p>
+    <p id="export-warning" class="note" hidden></p>
+    <a id="export-download" class="button button--dark button--block button--large" href="#" download>Download</a>
+    <div class="export-result__foot">
+      <span class="help">Files expire automatically.</span>
+      <button id="export-delete" class="text-button" type="button">Delete file</button>
+    </div>
+  </div>
+</section>
