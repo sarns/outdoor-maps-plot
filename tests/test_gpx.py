@@ -193,3 +193,21 @@ def test_sort_chronologically_keeps_undated_routes_stable(tmp_path: Path) -> Non
     routes = parse_gpx(tmp_path / "x.gpx") + parse_gpx(tmp_path / "y.gpx")
 
     assert [route.name for route in sort_chronologically(routes)] == ["X", "Y"]
+
+
+def test_arrange_routes_orders_copies_without_mutating_input() -> None:
+    from outdoor_maps_plot.gpx import Route, arrange_routes
+
+    south = Route("South", [[(46.0, 10.0), (46.1, 10.0)]], 1, 0)
+    north = Route("North", [[(47.0, 10.0), (47.1, 10.0)]], 1, 0)
+    routes = [south, north]
+
+    automatic = arrange_routes(routes, "auto")
+    manual = arrange_routes(routes, "auto", [1, 0])
+
+    assert [route.name for route in automatic] == ["North", "South"]
+    assert automatic[0].start == (47.1, 10.0)
+    assert north.start == (47.0, 10.0)
+    assert routes == [south, north]
+    assert [route.name for route in manual] == ["North", "South"]
+    assert manual[0] is not north

@@ -42,6 +42,7 @@ class FakeRenderer:
         self.calls.append(
             {
                 "route_count": len(routes),
+                "route_names": [route.name for route in routes],
                 "destination": destination,
                 "cache": cache,
                 "config": config,
@@ -101,6 +102,36 @@ class FakeReliefRenderer:
         )
 
 
+class FakeReliefPreviewRenderer(FakeReliefRenderer):
+    def __call__(
+        self,
+        routes,
+        destination,
+        cache,
+        config,
+        progress=None,
+        cancellation=None,
+    ) -> RenderResult:
+        self.calls.append({"route_count": len(routes), "config": config})
+        destination.write_bytes(b"\x89PNG\r\n\x1a\nfake-relief")
+        return RenderResult(destination, "png", "image/png", destination.stat().st_size)
+
+
+STAGES_GPX = b"""<?xml version="1.0"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+  <trk><name>South</name><trkseg>
+    <trkpt lat="46.0" lon="10.0"/><trkpt lat="46.1" lon="10.0"/>
+  </trkseg></trk>
+  <trk><name>North</name><trkseg>
+    <trkpt lat="47.0" lon="10.0"/><trkpt lat="47.1" lon="10.0"/>
+  </trkseg></trk>
+  <trk><name>Middle</name><trkseg>
+    <trkpt lat="46.5" lon="10.0"/><trkpt lat="46.6" lon="10.0"/>
+  </trkseg></trk>
+</gpx>
+"""
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> WebSettings:
     return WebSettings(
@@ -158,13 +189,13 @@ def test_config_root_health_and_security_headers(client: TestClient) -> None:
     assert "Outdoor Maps Plot" in root.text
     assert root.headers["x-content-type-options"] == "nosniff"
     assert root.headers["cache-control"] == "no-cache"
-    version_match = re.search(r"/static/app\.js\?v=([a-f0-9]{12})", root.text)
+    version_match = re.search(r"/static/js/main\.js\?v=([a-f0-9]{12})", root.text)
     assert version_match
-    static = client.get("/static/app.js")
+    static = client.get("/static/js/main.js")
     assert static.status_code == 200
-    assert "application/javascript" in static.headers["content-type"]
+    assert "javascript" in static.headers["content-type"]
     assert static.headers["cache-control"] == "no-cache"
-    versioned_static = client.get(f"/static/app.js?v={version_match.group(1)}")
+    versioned_static = client.get(f"/static/js/main.js?v={version_match.group(1)}")
     assert versioned_static.headers["cache-control"] == ("public, max-age=31536000, immutable")
 
     config = client.get("/api/config")
@@ -183,6 +214,15 @@ def test_config_root_health_and_security_headers(client: TestClient) -> None:
     assert {"pdf", "png", "jpeg"} == set(body["output_formats"])
     assert body["relief_output_formats"] == ["3mf"]
     assert all("key" not in provider for provider in body["providers"])
+    thumbnails = {style["id"]: style["thumbnail"] for style in body["styles"]}
+    assert thumbnails["classic"].startswith("/static/styles/classic.jpg?v=")
+    assert client.get(thumbnails["classic"]).status_code == 200
+    assert [preset["id"] for preset in body["detail_presets"]] == ["draft", "standard", "high"]
+    assert all(
+        preset["values"]["max_tiles"] <= body["limits"]["max_tiles"]
+        for preset in body["detail_presets"]
+    )
+    assert [preset["id"] for preset in body["relief_presets"]] == ["desk", "dramatic", "fine"]
     assert client.get("/healthz").json() == {"status": "ok"}
     assert client.get("/readyz").json() == {"status": "ready"}
 
@@ -435,22 +475,95 @@ def test_relief_render_uses_separate_config_and_renderer(settings: WebSettings) 
     assert config.output_format == "3mf"
 
 
-def test_relief_preview_is_explicitly_unavailable(settings: WebSettings) -> None:
-    app = create_app(settings, FakeRenderer(), FakeReliefRenderer())
+def test_relief_preview_uses_preview_renderer_and_coarse_grid(settings: WebSettings) -> None:
+    relief_renderer = FakeReliefRenderer()
+    preview_renderer = FakeReliefPreviewRenderer()
+    app = create_app(settings, FakeRenderer(), relief_renderer, preview_renderer)
     with TestClient(app, raise_server_exceptions=False) as client:
         uploaded = upload(client)
-        response = client.post(
+        accepted = client.post(
             "/api/renders",
             json={
                 "upload_id": uploaded["upload_id"],
                 "product_kind": "relief",
                 "mode": "preview",
-                "config": {},
+                "config": {"width_mm": 240, "depth_mm": 120, "mesh_pitch_mm": 0.5},
             },
         )
+        assert accepted.status_code == 202, accepted.text
+        result = wait_for_terminal(client, accepted.json()["job_id"])
+        download = client.get(result["artifact"]["download_url"])
+
+    assert result["status"] == "succeeded"
+    assert result["mode"] == "preview"
+    assert result["artifact"]["media_type"] == "image/png"
+    assert result["artifact"]["filename"].endswith(".png")
+    assert download.content.startswith(b"\x89PNG")
+    assert not relief_renderer.calls
+    assert preview_renderer.calls[-1]["config"].mesh_pitch_mm == pytest.approx(1.2)
+
+
+def test_upload_returns_outline_and_source_file(client: TestClient) -> None:
+    response = client.post(
+        "/api/uploads",
+        files=[
+            ("files", ("first.gpx", GPX, "application/gpx+xml")),
+            ("files", ("stages.gpx", STAGES_GPX, "application/gpx+xml")),
+        ],
+    )
+    assert response.status_code == 201, response.text
+    routes = response.json()["routes"]
+
+    assert [route["source_index"] for route in routes] == [0, 1, 1, 1]
+    assert routes[0]["outline"] == [[47.0, 10.0], [47.01, 10.0], [47.02, 10.0]]
+
+
+@pytest.mark.parametrize(
+    ("route_order", "sequence", "expected"),
+    [
+        ("input", None, ["South", "North", "Middle"]),
+        ("auto", None, ["North", "Middle", "South"]),
+        ("auto", [2, 0, 1], ["Middle", "South", "North"]),
+    ],
+)
+def test_route_order_and_manual_sequence_reach_renderer(
+    client: TestClient,
+    renderer: FakeRenderer,
+    route_order: str,
+    sequence: list[int] | None,
+    expected: list[str],
+) -> None:
+    uploaded = client.post(
+        "/api/uploads", files={"files": ("stages.gpx", STAGES_GPX, "application/gpx+xml")}
+    ).json()
+    accepted = client.post(
+        "/api/renders",
+        json={
+            "upload_id": uploaded["upload_id"],
+            "config": {"route_order": route_order},
+            "route_sequence": sequence,
+        },
+    )
+    assert accepted.status_code == 202, accepted.text
+    assert wait_for_terminal(client, accepted.json()["job_id"])["status"] == "succeeded"
+
+    assert renderer.calls[-1]["route_names"] == expected
+    # Ordering reverses copies; the stored upload keeps its original geometry.
+    stored = client.get(f"/api/uploads/{uploaded['upload_id']}").json()
+    assert [route["outline"][0][0] for route in stored["routes"]] == [46.0, 47.0, 46.5]
+
+
+def test_invalid_route_sequence_is_rejected(client: TestClient) -> None:
+    uploaded = client.post(
+        "/api/uploads", files={"files": ("stages.gpx", STAGES_GPX, "application/gpx+xml")}
+    ).json()
+    response = client.post(
+        "/api/renders",
+        json={"upload_id": uploaded["upload_id"], "route_sequence": [0, 0, 1]},
+    )
 
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == "relief_preview_unavailable"
+    assert response.json()["error"]["code"] == "invalid_route_sequence"
 
 
 def test_relief_success_exposes_non_fatal_water_warning(settings: WebSettings) -> None:

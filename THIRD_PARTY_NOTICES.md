@@ -43,6 +43,11 @@ and usage policy:
 - Stadia Maps: <https://stadiamaps.com/terms-of-service/>
 - Thunderforest: <https://www.thunderforest.com/terms/>
 
+The style thumbnails bundled with the web interface are small renders of
+OpenTopoMap tiles (map data © OpenStreetMap contributors, SRTM; map style ©
+OpenTopoMap, CC-BY-SA) and Esri World Topographic Map tiles (© Esri and its data
+providers). The style panel shows this attribution next to the thumbnails.
+
 ## Elevation data
 
 3D relief models use the public Mapzen Terrain Tiles dataset hosted by the AWS

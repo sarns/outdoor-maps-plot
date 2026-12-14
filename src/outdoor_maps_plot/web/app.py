@@ -29,6 +29,13 @@ def _render_relief(*args, **kwargs):
     return render_relief(*args, **kwargs)
 
 
+def _render_relief_preview(*args, **kwargs):
+    """Import the optional relief pipeline only when a relief preview is run."""
+    from outdoor_maps_plot.relief_service import render_relief_preview
+
+    return render_relief_preview(*args, **kwargs)
+
+
 def _static_version(static_root: Path) -> str:
     """Return a stable content fingerprint for browser cache busting."""
     digest = hashlib.sha256()
@@ -42,6 +49,7 @@ def create_app(
     settings: WebSettings | None = None,
     render_service: RenderCallable = render_poster,
     relief_render_service: RenderCallable | None = _render_relief,
+    relief_preview_service: RenderCallable | None = _render_relief_preview,
 ) -> FastAPI:
     resolved_settings = settings or WebSettings.from_env()
     web_root = Path(__file__).resolve().parent
@@ -54,6 +62,7 @@ def create_app(
         storage,
         render_service,
         relief_render_service,
+        relief_preview_service,
     )
 
     async def cleanup_loop() -> None:
@@ -80,6 +89,8 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.storage = storage
     app.state.jobs = jobs
+    app.state.static_root = static_root
+    app.state.static_version = static_version
     app.state.templates = Jinja2Templates(directory=template_root)
 
     @app.middleware("http")

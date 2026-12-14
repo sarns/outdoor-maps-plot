@@ -26,16 +26,20 @@ Python or `uv` on the host:
 docker compose up --build
 ```
 
-Open <http://localhost:8000>, upload up to 15 GPX or FIT files, configure the
-poster, generate a preview, and download PDF, PNG, or JPEG output. Uploaded files
-and generated artifacts expire automatically. Map tiles are retained in the
-`poster-cache` Docker volume.
+Open <http://localhost:8000> and drop up to 15 GPX or FIT files anywhere on the
+page. Each track becomes a stage, and a draft preview renders as soon as the
+files are read and refreshes after every settings change. Order stages
+automatically, by date, or by dragging them; choose a style, text, and layout in
+the side panel; then use **Export** to download PDF, PNG, or JPEG output.
+Settings are remembered in the browser. Uploaded files and generated artifacts
+expire automatically. Map tiles are retained in the `poster-cache` Docker volume.
 
 Select **3D relief** to generate a multi-part 3MF model with up to four
 printable colors: green low terrain, brown high terrain, mapped blue water,
 and a raised orange track. Relief
 models default to a 240 × 240 mm footprint and enforce a 256 mm maximum in both
-build dimensions. A browser preview is not yet available for relief models.
+build dimensions. The browser shows a shaded top-down preview of the relief,
+with its colors, lakes, and track, at a coarser mesh than the exported model.
 
 The service binds to localhost by default. Configure authentication and a TLS
 reverse proxy before deliberately exposing it to a network.
@@ -46,6 +50,11 @@ For local web development:
 uv sync
 uv run outdoor-maps-web
 ```
+
+The style picker uses small sample images in `web/static/styles/`. Regenerate
+them after adding or changing a style with
+`uv run python scripts/generate_style_thumbnails.py`; styles whose provider
+needs an API key are skipped unless that key is set.
 
 ## CLI requirements
 

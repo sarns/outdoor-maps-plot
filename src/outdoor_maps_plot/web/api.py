@@ -10,9 +10,14 @@ from typing import Annotated, cast
 from fastapi import APIRouter, File, Request, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 
-from outdoor_maps_plot.gpx import SUPPORTED_ROUTE_EXTENSIONS, PointBudget, sort_chronologically
-from outdoor_maps_plot.options import NAMED_PAPER_SIZES, PosterConfig
-from outdoor_maps_plot.relief_options import ReliefConfig
+from outdoor_maps_plot.gpx import (
+    SUPPORTED_ROUTE_EXTENSIONS,
+    PointBudget,
+    Route,
+    sort_chronologically,
+)
+from outdoor_maps_plot.options import NAMED_PAPER_SIZES, POSTER_DETAIL_PRESETS, PosterConfig
+from outdoor_maps_plot.relief_options import RELIEF_PRESETS, ReliefConfig
 from outdoor_maps_plot.styles import PROVIDERS, STYLES
 from outdoor_maps_plot.web.config import HARD_MAX_FILES, WebSettings
 from outdoor_maps_plot.web.errors import ApiError
@@ -34,6 +39,19 @@ from outdoor_maps_plot.web.storage import UploadRecord, WorkspaceStore
 
 router = APIRouter()
 
+OUTLINE_POINTS_PER_ROUTE = 300
+
+
+def route_outline(route: Route) -> list[tuple[float, float]]:
+    """Return an evenly decimated sketch of a route for client-side drawing."""
+    points = route.points
+    if len(points) <= OUTLINE_POINTS_PER_ROUTE:
+        selected = points
+    else:
+        step = (len(points) - 1) / (OUTLINE_POINTS_PER_ROUTE - 1)
+        selected = [points[round(index * step)] for index in range(OUTLINE_POINTS_PER_ROUTE)]
+    return [(round(lat, 5), round(lon, 5)) for lat, lon in selected]
+
 
 def _state(request: Request) -> tuple[WebSettings, WorkspaceStore, JobManager]:
     return request.app.state.settings, request.app.state.storage, request.app.state.jobs
@@ -47,6 +65,8 @@ def upload_response(record: UploadRecord) -> UploadResponse:
             distance_km=round(route.distance_km, 3),
             ascent_m=round(route.ascent_m, 1),
             started_at=route.started_at,
+            source_index=route.source_index or 0,
+            outline=route_outline(route),
         )
         for route in record.routes
     ]
@@ -101,6 +121,14 @@ def render_response(job: RenderJob) -> RenderStatusResponse:
     )
 
 
+def _style_thumbnail(request: Request, style_id: str) -> str | None:
+    static_root = getattr(request.app.state, "static_root", None)
+    if static_root is None or not (static_root / "styles" / f"{style_id}.jpg").is_file():
+        return None
+    version = getattr(request.app.state, "static_version", "")
+    return f"/static/styles/{style_id}.jpg?v={version}"
+
+
 @router.get("/api/config")
 def get_config(request: Request) -> dict[str, object]:
     settings, _, _ = _state(request)
@@ -122,6 +150,7 @@ def get_config(request: Request) -> dict[str, object]:
                 "route_palette": list(style.route_palette),
                 "halo": style.halo,
                 "default_provider": style.provider,
+                "thumbnail": _style_thumbnail(request, name),
             }
             for name, style in STYLES.items()
         ],
@@ -140,6 +169,27 @@ def get_config(request: Request) -> dict[str, object]:
             "max_points": settings.max_points_total,
             "max_tiles": settings.max_tiles,
         },
+        "detail_presets": [
+            {
+                "id": preset_id,
+                "label": preset.label,
+                "help": preset.help,
+                "values": {
+                    **preset.values,
+                    "max_tiles": min(int(preset.values["max_tiles"]), settings.max_tiles),
+                },
+            }
+            for preset_id, preset in POSTER_DETAIL_PRESETS.items()
+        ],
+        "relief_presets": [
+            {
+                "id": preset_id,
+                "label": preset.label,
+                "help": preset.help,
+                "values": dict(preset.values),
+            }
+            for preset_id, preset in RELIEF_PRESETS.items()
+        ],
         "route_extensions": sorted(SUPPORTED_ROUTE_EXTENSIONS),
         "output_formats": ["pdf", "png", "jpeg"],
         "relief_output_formats": ["3mf"],
@@ -177,6 +227,8 @@ def create_upload(
                 point_budget,
             )
             stored.append(item)
+            for route in parsed:
+                route.source_index = index - 1
             routes.extend(parsed)
         routes = sort_chronologically(routes)
         return upload_response(storage.register(upload_id, workspace, stored, routes))
@@ -216,18 +268,20 @@ def delete_upload(request: Request, upload_id: str) -> DeleteResponse:
 def create_render(request: Request, payload: RenderRequest) -> RenderAccepted:
     settings, storage, jobs = _state(request)
     upload = storage.get(payload.upload_id)
-    if payload.product_kind == "relief" and payload.mode == "preview":
+    sequence = payload.route_sequence
+    if sequence is not None and sorted(sequence) != list(range(len(upload.routes))):
         raise ApiError(
             422,
-            "relief_preview_unavailable",
-            "3D relief preview is not available yet. Generate the final 3MF model instead.",
+            "invalid_route_sequence",
+            "The stage order must list every uploaded stage exactly once.",
+            [{"route_count": len(upload.routes)}],
         )
     if isinstance(payload.config, PosterConfig) and payload.config.max_tiles > settings.max_tiles:
         # Server limit is an authoritative cap, not a caller-visible failure.
         config = payload.config.model_copy(update={"max_tiles": settings.max_tiles})
     else:
         config = payload.config
-    job = jobs.submit(upload, payload.mode, payload.product_kind, config)
+    job = jobs.submit(upload, payload.mode, payload.product_kind, config, sequence)
     return RenderAccepted(
         job_id=job.job_id,
         status="queued",

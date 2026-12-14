@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from outdoor_maps_plot.gpx import arrange_routes
 from outdoor_maps_plot.options import PosterConfig
 from outdoor_maps_plot.poster import PosterError
 from outdoor_maps_plot.relief_options import ReliefConfig
@@ -28,6 +29,9 @@ from outdoor_maps_plot.web.storage import UploadRecord, WorkspaceStore, _identif
 
 RenderCallable = Callable[..., RenderResult]
 TERMINAL_STATES = {"succeeded", "failed", "cancelled", "expired"}
+# A relief preview is a flat shaded image, so it can sample the terrain far more
+# coarsely than the printable mesh: about this many grid cells along the long edge.
+RELIEF_PREVIEW_CELLS = 200
 LOGGER = logging.getLogger(__name__)
 
 
@@ -49,6 +53,7 @@ class RenderJob:
     artifact_media_type: str | None = None
     artifact_size: int | None = None
     error: ErrorBody | None = None
+    route_sequence: list[int] | None = None
 
 
 class JobManager:
@@ -58,11 +63,13 @@ class JobManager:
         storage: WorkspaceStore,
         poster_render_service: RenderCallable,
         relief_render_service: RenderCallable | None = None,
+        relief_preview_service: RenderCallable | None = None,
     ) -> None:
         self.settings = settings
         self.storage = storage
         self.poster_render_service = poster_render_service
         self.relief_render_service = relief_render_service
+        self.relief_preview_service = relief_preview_service
         self._lock = threading.RLock()
         self._capacity = threading.BoundedSemaphore(
             settings.max_concurrent_jobs + settings.max_queued_jobs
@@ -81,6 +88,7 @@ class JobManager:
         mode: RenderMode,
         product_kind: ProductKind,
         requested_config: PosterConfig | ReliefConfig,
+        route_sequence: list[int] | None = None,
     ) -> RenderJob:
         config = self._effective_config(mode, product_kind, requested_config)
         if self._closed or not self._capacity.acquire(blocking=False):
@@ -101,6 +109,7 @@ class JobManager:
             progress=ProgressEvent("validating", 0, "Waiting to render", now),
             created_at=now,
             expires_at=now + timedelta(seconds=self.settings.job_ttl_seconds),
+            route_sequence=list(route_sequence) if route_sequence is not None else None,
         )
         with self._lock:
             self._jobs[job_id] = job
@@ -126,6 +135,11 @@ class JobManager:
         if product_kind == "relief":
             if not isinstance(config, ReliefConfig):
                 raise TypeError("relief jobs require ReliefConfig")
+            if mode == "preview":
+                preview_pitch = max(config.width_mm, config.depth_mm) / RELIEF_PREVIEW_CELLS
+                return config.model_copy(
+                    update={"mesh_pitch_mm": max(config.mesh_pitch_mm, preview_pitch)}
+                )
             return config
         if not isinstance(config, PosterConfig):
             raise TypeError("poster jobs require PosterConfig")
@@ -149,17 +163,27 @@ class JobManager:
                 job.started_at = utc_now()
                 job.progress = ProgressEvent("validating", 1, "Starting render", utc_now())
             render_dir = self.storage.render_directory(job.upload_id, job.job_id, job.mode)
-            suffix = "jpg" if job.config.output_format == "jpeg" else job.config.output_format
+            relief_preview = job.product_kind == "relief" and job.mode == "preview"
+            if relief_preview:
+                suffix = "png"
+            elif job.config.output_format == "jpeg":
+                suffix = "jpg"
+            else:
+                suffix = job.config.output_format
             destination = render_dir / f"{job.product_kind}-{job.job_id}.{suffix}"
-            renderer = (
-                self.relief_render_service
-                if job.product_kind == "relief"
-                else self.poster_render_service
-            )
+            if job.product_kind == "relief":
+                renderer = (
+                    self.relief_preview_service if relief_preview else self.relief_render_service
+                )
+            else:
+                renderer = self.poster_render_service
             if renderer is None:
                 raise RuntimeError("The 3D relief renderer is not installed.")
+            # Ordering reverses route copies, never the upload shared by other jobs.
+            order = job.config.route_order if isinstance(job.config, PosterConfig) else "input"
+            routes = arrange_routes(upload.routes, order, job.route_sequence)
             result = renderer(
-                upload.routes,
+                routes,
                 destination,
                 self.storage.cache,
                 job.config,
@@ -241,6 +265,7 @@ class JobManager:
             "building_mesh": "Building printable terrain",
             "validating_mesh": "Checking printable geometry",
             "packaging": "Packaging 3MF model",
+            "drawing": "Drawing relief preview",
             "finalizing": "Finalizing 3D relief",
         }
         messages = relief_messages if job.product_kind == "relief" else poster_messages

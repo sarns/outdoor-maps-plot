@@ -1,0 +1,111 @@
+<form id="poster-form" class="settings-form" data-product-form="poster" novalidate>
+  <section class="tabpanel" role="tabpanel" id="tabpanel-style" aria-labelledby="tab-style" data-tab-panel="style" hidden>
+    <fieldset class="section">
+      <legend class="sr-only">Topographic style</legend>
+      <div id="style-grid" class="style-grid"></div>
+      <p class="help">Style changes the map treatment, colors and linework. Thumbnail map data: © OpenStreetMap contributors, SRTM, OpenTopoMap (CC-BY-SA), Esri.</p>
+    </fieldset>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="tabpanel-text" aria-labelledby="tab-text" data-tab-panel="text" hidden>
+    <div class="field">
+      <label for="title">Title</label>
+      <input id="title" name="title" type="text" minlength="1" maxlength="120" value="My GPX Adventure" required>
+    </div>
+    <div class="field">
+      <label for="subtitle">Subtitle <span class="optional">optional</span></label>
+      <input id="subtitle" name="subtitle" type="text" maxlength="200" placeholder="A memorable day outside">
+    </div>
+    <p class="note">Stage stats, endpoints, coordinates and map attribution are added to the poster automatically.</p>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="tabpanel-layout" aria-labelledby="tab-layout" data-tab-panel="layout" hidden>
+    <fieldset class="section">
+      <legend class="section-title">Paper</legend>
+      <div class="segmented">
+        <label><input type="radio" name="ui_paper" value="A4"><span>A4</span></label>
+        <label><input type="radio" name="ui_paper" value="A3" checked><span>A3</span></label>
+        <label><input type="radio" name="ui_paper" value="A2"><span>A2</span></label>
+        <label><input type="radio" name="ui_paper" value="LETTER"><span>Letter</span></label>
+        <label><input type="radio" name="ui_paper" value="other"><span>Other</span></label>
+      </div>
+      <div id="paper-other" class="field" hidden>
+        <label for="paper-other-size">Paper size</label>
+        <select id="paper-other-size" name="ui_paper_other"></select>
+      </div>
+      <div id="custom-paper" class="custom-paper" hidden>
+        <div class="field">
+          <label for="paper-width">Width</label>
+          <input id="paper-width" name="ui_paper_width" type="number" min="1" max="1000" step="0.1" value="420">
+        </div>
+        <span aria-hidden="true">×</span>
+        <div class="field">
+          <label for="paper-height">Height</label>
+          <input id="paper-height" name="ui_paper_height" type="number" min="1" max="1000" step="0.1" value="297">
+        </div>
+        <div class="field field--unit">
+          <label for="paper-unit">Unit</label>
+          <select id="paper-unit" name="ui_paper_unit"><option value="mm">mm</option><option value="cm">cm</option><option value="in">in</option></select>
+        </div>
+      </div>
+      <div class="segmented">
+        <label>
+          <input type="radio" name="orientation" value="portrait">
+          <span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="2" width="10" height="16"></rect></svg>Portrait</span>
+        </label>
+        <label>
+          <input type="radio" name="orientation" value="landscape" checked>
+          <span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5" width="16" height="10"></rect></svg>Landscape</span>
+        </label>
+      </div>
+    </fieldset>
+
+    <div class="section">
+      <div class="range-heading">
+        <label class="section-title" for="padding-percent">Space around route</label>
+        <output id="padding-output" for="padding-percent">6%</output>
+      </div>
+      <input id="padding-percent" name="padding_percent" type="range" min="0" max="50" step="0.5" value="6">
+    </div>
+
+    <fieldset class="section">
+      <legend class="section-title">Map detail</legend>
+      <div id="detail-presets" class="segmented"></div>
+      <p id="detail-help" class="help"></p>
+    </fieldset>
+
+    <details class="expert">
+      <summary>Expert settings</summary>
+      <div class="expert__grid">
+        <div class="field field--wide">
+          <label for="provider">Map provider</label>
+          <select id="provider" name="provider">
+            <option value="">Use style default</option>
+          </select>
+          <small id="provider-status" class="help">The selected style chooses its default provider.</small>
+        </div>
+        <div class="field">
+          <label for="zoom">Minimum zoom</label>
+          <input id="zoom" name="zoom" type="number" min="0" max="19" value="10" data-detail>
+        </div>
+        <div class="field">
+          <label for="max-tiles">Maximum tiles</label>
+          <input id="max-tiles" name="max_tiles" type="number" min="1" max="500" value="200" data-detail>
+        </div>
+        <div class="field">
+          <label for="basemap-width">Basemap width <span class="unit">px</span></label>
+          <input id="basemap-width" name="basemap_width" type="number" min="512" max="10000" value="2400" data-detail>
+        </div>
+        <div class="field">
+          <label for="margin-mm">Page margin <span class="unit">mm</span></label>
+          <input id="margin-mm" name="margin_mm" type="number" min="1" max="50" step="0.1" value="14.8">
+        </div>
+        <div class="field field--wide">
+          <label for="simplify-points">Line simplification <span class="unit">points</span></label>
+          <input id="simplify-points" name="simplify_points" type="number" min="0" max="10" step="0.05" value="0.35">
+          <small class="help">Higher values reduce route detail and file size.</small>
+        </div>
+      </div>
+    </details>
+  </section>
+</form>

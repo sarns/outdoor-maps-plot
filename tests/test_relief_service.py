@@ -1,11 +1,12 @@
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from outdoor_maps_plot.elevation import ElevationGrid, ElevationRequest
 from outdoor_maps_plot.gpx import Route
 from outdoor_maps_plot.relief_options import ReliefConfig
-from outdoor_maps_plot.relief_service import render_relief
+from outdoor_maps_plot.relief_service import render_relief, render_relief_preview
 from outdoor_maps_plot.service import CancellationToken, ProgressEvent, RenderCancelled
 from outdoor_maps_plot.water import WaterArea, WaterError, WaterFeatures
 
@@ -149,3 +150,51 @@ def test_render_relief_reports_incremental_water_progress(tmp_path: Path) -> Non
     water_messages = [event.message for event in events if event.phase == "fetching_water"]
     assert "Loading large lakes (1/2)" in water_messages
     assert "Loading large lakes (2/2)" in water_messages
+
+
+def test_render_relief_preview_draws_four_colors_with_north_up(tmp_path: Path) -> None:
+    events: list[ProgressEvent] = []
+    destination = tmp_path / "relief.png"
+    config = ReliefConfig(width_mm=40, depth_mm=20, mesh_pitch_mm=1)
+    result = render_relief_preview(
+        [_route()],
+        destination,
+        tmp_path / "cache",
+        config,
+        progress=events.append,
+        elevation_provider=FakeElevationProvider(),
+        water_provider=FakeWaterProvider(),
+    )
+
+    assert result.media_type == "image/png"
+    assert result.output_format == "png"
+    assert [event.percent for event in events] == sorted(event.percent for event in events)
+    with Image.open(destination) as image:
+        assert image.size == (900, 450)
+        pixels = image.convert("RGB")
+        # Synthetic elevation rises toward the north-east: high terrain is drawn at
+        # the top right (north up), low terrain at the bottom left.
+        top_right = pixels.getpixel((890, 10))
+        bottom_left = pixels.getpixel((10, 440))
+        water = pixels.getpixel((180, 360))
+    assert top_right[0] > top_right[2], "high terrain should be the brown band"
+    assert bottom_left[1] > bottom_left[0], "low terrain should be the green band"
+    assert water[2] > water[0] and water[2] > water[1], "lake area should be blue"
+
+
+def test_render_relief_preview_honors_pre_cancelled_token(tmp_path: Path) -> None:
+    token = CancellationToken()
+    token.cancel()
+    destination = tmp_path / "relief.png"
+
+    with pytest.raises(RenderCancelled):
+        render_relief_preview(
+            [_route()],
+            destination,
+            tmp_path / "cache",
+            ReliefConfig(width_mm=40, depth_mm=40, mesh_pitch_mm=10),
+            cancellation=token,
+            elevation_provider=FakeElevationProvider(),
+            water_provider=FakeWaterProvider(),
+        )
+    assert not destination.exists()
